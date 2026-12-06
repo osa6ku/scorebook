@@ -1,41 +1,21 @@
-// ScoreBook Viewer Service Worker
-// シェルだけを扱い、GAS（Drive）への通信には一切触らない。
-const CACHE = 'scorebook-v1';
-const SHELL = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './icon-192.png',
-  './icon-512.png',
-  './js/config.js',
-];
-
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE).then(cache =>
-      cache.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' }))))
-  );
+// Retired on 2026-12-06. This service worker removes itself and all caches,
+// so devices that installed the standalone ScoreBook viewer PWA stop being
+// served the old cached app and land on the retirement notice page.
+self.addEventListener('install', function () {
+  self.skipWaiting();
 });
-
-self.addEventListener('activate', event => {
+self.addEventListener('activate', function (event) {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return; // GAS等は素通し
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    fetch(event.request, { cache: 'no-cache' })
-      .then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(event.request))
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+    }).then(function () {
+      return self.clients.claim();
+    }).then(function () {
+      return self.registration.unregister();
+    }).then(function () {
+      return self.clients.matchAll({ type: 'window' });
+    }).then(function (clients) {
+      clients.forEach(function (c) { c.navigate(c.url); });
+    })
   );
 });
